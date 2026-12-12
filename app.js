@@ -69,7 +69,7 @@
     screens: {
       home: $("#screen-home"), catalog: $("#screen-catalog"), stats: $("#screen-stats"),
       profile: $("#screen-profile"), plan: $("#screen-plan"), build: $("#screen-build"),
-      workout: $("#screen-workout"),
+      workout: $("#screen-workout"), nutrition: $("#screen-nutrition"),
     },
     tabbar: $("#tabbar"),
     homeGreeting: $("#home-greeting"), homeHero: $("#home-hero"), homeMetrics: $("#home-metrics"),
@@ -274,7 +274,7 @@
   }
 
   /* ================= Навигация ================= */
-  const TAB_SCREENS = new Set(["home", "catalog", "stats", "profile"]);
+  const TAB_SCREENS = new Set(["home", "catalog", "stats", "profile", "nutrition"]);
 
   function navigate(name) {
     state.screen = name;
@@ -308,6 +308,7 @@
     if (name === "stats") renderStats();
     if (name === "profile") renderProfile();
     if (name === "home") renderHome();
+    if (name === "nutrition") renderNutrition();
     navigate(name);
   }));
 
@@ -1536,6 +1537,288 @@
     renderHome(); navigate("home"); hud("Удалено");
   }
 
+  /* ================= ПИТАНИЕ ================= */
+  const NUTR_OVERLAY = $("#food-overlay"), NUTR_SHEET = $("#sheet-food"), foodBody = $("#food-body");
+  const NTARGET_OVERLAY = $("#ntarget-overlay"), NTARGET_SHEET = $("#sheet-ntarget"), ntargetBody = $("#ntarget-body");
+  const nutritionScroll = $("#nutrition-scroll");
+
+  const readNutrition = () => {
+    const raw = readJSON(KEYS.nutrition, {});
+    state.nutrition.log = Array.isArray(raw.log) ? raw.log : [];
+    state.nutrition.targets = raw.targets && raw.targets.kcal ? raw.targets : null;
+  };
+  const writeNutrition = () => writeJSON(KEYS.nutrition, {
+    log: state.nutrition.log.slice(-2000),
+    targets: state.nutrition.targets,
+  });
+
+  function effectiveTargets() {
+    const t = state.nutrition.targets;
+    if (t) return t;
+    /* авто-расчёт из профиля, если нормы не заданы вручную */
+    const auto = GymNutrition.calcTargets(state.profile, 2, "maintain");
+    return auto || { kcal: 2200, protein: 120, fat: 70, carbs: 250 };
+  }
+
+  function dayEntries(iso) {
+    return state.nutrition.log.filter((e) => e.date === iso);
+  }
+  function sumMacros(entries) {
+    return entries.reduce((a, e) => ({
+      kcal: a.kcal + e.kcal, p: a.p + e.p, f: a.f + e.f, c: a.c + e.c,
+    }), { kcal: 0, p: 0, f: 0, c: 0 });
+  }
+
+  function renderNutrition() {
+    const iso = todayISO();
+    const entries = dayEntries(iso);
+    const sum = sumMacros(entries);
+    const t = effectiveTargets();
+    const C = 2 * Math.PI * 54;
+    const pct = Math.min(1, sum.kcal / Math.max(1, t.kcal));
+    const manual = !!state.nutrition.targets;
+
+    const macro = (label, val, target, color) => {
+      const p = Math.min(100, Math.round((val / Math.max(1, target)) * 100));
+      return `<div class="macro-card">
+        <b>${Math.round(val)}<span style="font-size:11px;color:var(--text2)"> / ${target} г</span></b>
+        <span>${label}</span>
+        <div class="macro-track"><i style="width:${p}%;background:${color}"></i></div>
+      </div>`;
+    };
+
+    let mealsHtml = "";
+    GymNutrition.MEALS.forEach((meal) => {
+      const items = entries.filter((e) => e.meal === meal);
+      if (!items.length) return;
+      const ms = sumMacros(items);
+      mealsHtml += `
+        <div class="meal-block">
+          <div class="meal-head">${svg("i-utensils")}<b>${meal}</b><span>${ms.kcal} ккал · Б ${Math.round(ms.p)} Ж ${Math.round(ms.f)} У ${Math.round(ms.c)}</span></div>
+          <div class="card">
+            ${items.map((e) => `
+              <div class="food-item">
+                <div class="fi-main">
+                  <b>${esc(e.name)}</b>
+                  <span>${e.grams} г · Б ${e.p} Ж ${e.f} У ${e.c}</span>
+                </div>
+                <span class="fi-kcal">${e.kcal} ккал</span>
+                <button class="food-del" data-del="${esc(e.id)}" aria-label="Удалить">${svg("i-x")}</button>
+              </div>`).join("")}
+          </div>
+        </div>`;
+    });
+
+    /* история за 7 дней */
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      days.push(isoOf(d));
+    }
+    const histHtml = days.map((d) => {
+      const s = sumMacros(dayEntries(d));
+      const p = Math.min(100, Math.round((s.kcal / Math.max(1, t.kcal)) * 100));
+      const dt = new Date(d);
+      return `<div class="nutr-hist-row">
+        <span class="nutr-hist-day">${dt.toLocaleDateString("ru-RU", { weekday: "short" })}</span>
+        <div class="macro-track" style="flex:1"><i style="width:${p}%;background:${s.kcal > t.kcal * 1.1 ? "var(--danger)" : "var(--ok)"}"></i></div>
+        <b>${s.kcal ? s.kcal : "—"}</b>
+      </div>`;
+    }).join("");
+
+    nutritionScroll.innerHTML = `
+      <div class="kcal-hero rise">
+        <div class="kcal-ring">
+          <svg width="120" height="120" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/>
+            <circle cx="60" cy="60" r="54" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"
+              stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" style="transition:stroke-dashoffset .8s var(--ease)"/>
+          </svg>
+          <div style="min-width:0">
+            <h2>${sum.kcal} <span style="font-size:15px;font-weight:600">/ ${t.kcal} ккал</span></h2>
+            <p class="kcal-sub">${manual ? "Твои нормы" : "Авто-нормы из профиля"} · осталось ${Math.max(0, t.kcal - sum.kcal)} ккал</p>
+          </div>
+        </div>
+      </div>
+      <div class="kcal-macro-row rise" style="--i:1">
+        ${macro("Белки", sum.p, t.protein, "var(--accent)")}
+        ${macro("Жиры", sum.f, t.fat, "#F59E0B")}
+        ${macro("Углеводы", sum.c, t.carbs, "var(--ok)")}
+      </div>
+      <div class="section-head"><h3 class="section-label">Сегодня</h3><span class="section-count">${entries.length} ${plural(entries.length, "запись", "записи", "записей")}</span></div>
+      ${mealsHtml || `<div class="card nutr-empty-day">Пока ничего не записано.<br>Нажми «Добавить еду» — это быстро.</div>`}
+      <div class="section-head"><h3 class="section-label">Неделя</h3></div>
+      <div class="card" style="padding:6px 14px">${histHtml}</div>`;
+
+    nutritionScroll.querySelectorAll("[data-del]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.nutrition.log = state.nutrition.log.filter((e) => e.id !== b.dataset.del);
+        writeNutrition(); renderNutrition();
+      }));
+  }
+
+  /* ---------- Шит добавления еды ---------- */
+  function openFoodSheet() {
+    state.nutrition.q = "";
+    $("#inp-food-search").value = "";
+    renderFoodTabs();
+    renderFoodBody();
+    openSheet(NUTR_OVERLAY, NUTR_SHEET);
+  }
+
+  function renderFoodTabs() {
+    $$("#food-tabs [data-ft]").forEach((b) =>
+      b.classList.toggle("on", b.dataset.ft === state.nutrition.tab));
+    $("#food-search-wrap").hidden = state.nutrition.tab !== "search";
+    $("#food-meal-chips").innerHTML = GymNutrition.MEALS.map((m) =>
+      `<button class="chip ${state.nutrition.meal === m ? "on" : ""}" data-meal="${esc(m)}">${esc(m)}</button>`).join("");
+    $$("#food-meal-chips [data-meal]").forEach((b) =>
+      b.addEventListener("click", () => { state.nutrition.meal = b.dataset.meal; renderFoodTabs(); }));
+  }
+
+  function renderFoodBody() {
+    if (state.nutrition.tab === "search") {
+      const q = state.nutrition.q.toLowerCase();
+      let list = GymNutrition.FOODS;
+      if (q) list = list.filter((f) => f.name.toLowerCase().includes(q) || f.cat.toLowerCase().includes(q));
+      foodBody.innerHTML = list.length ? list.map((f) => `
+        <div class="food-row" data-food="${esc(f.id)}">
+          <div class="fr-info"><b>${esc(f.name)}</b><span>${esc(f.cat)} · Б ${f.p} Ж ${f.f} У ${f.c}</span></div>
+          <span class="fr-kcal">${f.k} ккал</span>
+          <button class="pick-add" aria-label="Добавить">${svg("i-plus")}</button>
+        </div>`).join("")
+        : `<div class="empty" style="padding:40px 0"><p>Ничего не найдено — добавь своё на вкладке «Своё»</p></div>`;
+      foodBody.querySelectorAll("[data-food]").forEach((el) =>
+        el.addEventListener("click", () => addFood(GymNutrition.FOOD_MAP.get(el.dataset.food), 100)));
+    } else {
+      foodBody.innerHTML = `
+        <div class="step-anim">
+          <div class="field-label">Название</div>
+          <div class="input-card"><input id="nf-name" maxlength="60" placeholder="Например: пельмени" autocomplete="off"></div>
+          <div class="field-label">КБЖУ на 100 г</div>
+          <div class="exedit-grid">
+            <label class="exedit-field"><span>Ккал</span><input id="nf-k" type="number" min="0" max="999" placeholder="0"></label>
+            <label class="exedit-field"><span>Белки, г</span><input id="nf-p" type="number" min="0" max="100" placeholder="0"></label>
+            <label class="exedit-field"><span>Жиры, г</span><input id="nf-f" type="number" min="0" max="100" placeholder="0"></label>
+            <label class="exedit-field"><span>Углеводы, г</span><input id="nf-c" type="number" min="0" max="100" placeholder="0"></label>
+          </div>
+          <div class="field-label">Порция</div>
+          <div class="exedit-grid">
+            <label class="exedit-field"><span>Вес, г</span><input id="nf-grams" type="number" min="1" max="2000" value="100"></label>
+          </div>
+          <button class="btn btn-primary" id="btn-nf-add" style="width:100%;margin-top:16px">${svg("i-plus")}Добавить в дневник</button>
+        </div>`;
+      $("#btn-nf-add").addEventListener("click", () => {
+        const name = ($("#nf-name").value || "").trim();
+        if (!name) { hud("Введи название"); return; }
+        const grams = Math.max(1, num($("#nf-grams").value) || 100);
+        addFood({
+          name, cat: "Своё",
+          k: num($("#nf-k").value), p: num($("#nf-p").value),
+          f: num($("#nf-f").value), c: num($("#nf-c").value),
+        }, grams, name);
+      });
+    }
+  }
+
+  function addFood(food, grams, customName) {
+    if (!food) return;
+    const s = GymNutrition.scale(food, grams);
+    state.nutrition.log.push({
+      id: newId(), date: todayISO(), meal: state.nutrition.meal,
+      name: customName || food.name, grams,
+      kcal: s.kcal, p: s.p, f: s.f, c: s.c,
+    });
+    writeNutrition();
+    hud(`${food.name}: ${s.kcal} ккал · ${state.nutrition.meal.toLowerCase()}`);
+    closeSheet(NUTR_OVERLAY, NUTR_SHEET);
+    renderNutrition();
+  }
+
+  $("#btn-nutr-add").addEventListener("click", openFoodSheet);
+  NUTR_OVERLAY.addEventListener("click", () => closeSheet(NUTR_OVERLAY, NUTR_SHEET));
+  $$("#food-tabs [data-ft]").forEach((b) =>
+    b.addEventListener("click", () => { state.nutrition.tab = b.dataset.ft; renderFoodTabs(); renderFoodBody(); }));
+  $("#inp-food-search").addEventListener("input", () => { state.nutrition.q = $("#inp-food-search").value.trim(); renderFoodBody(); });
+  $("#btn-clear-food-search").addEventListener("click", () => { $("#inp-food-search").value = ""; state.nutrition.q = ""; renderFoodBody(); });
+
+  /* ---------- Нормы ---------- */
+  function openTargetsSheet() {
+    const t = effectiveTargets();
+    const manual = state.nutrition.targets || {};
+    ntargetBody.innerHTML = `
+      <div class="step-anim">
+        <h3 class="sheet-title">Нормы КБЖУ</h3>
+        <p class="catalog-lead" style="margin:0 0 12px">Формула Миффлина — Сан Жеора. Пол, возраст, рост и вес берутся из профиля.</p>
+        <div class="field-label">Цель</div>
+        <div class="segmented static" id="nt-goal">
+          <button data-ng="cut" class="${(manual.goal || "maintain") === "cut" ? "on" : ""}">Сушка</button>
+          <button data-ng="maintain" class="${(manual.goal || "maintain") === "maintain" ? "on" : ""}">Поддержание</button>
+          <button data-ng="bulk" class="${(manual.goal || "maintain") === "bulk" ? "on" : ""}">Масса</button>
+        </div>
+        <div class="field-label">Активность</div>
+        <div class="segmented static" id="nt-act">
+          ${[1, 2, 3, 4, 5].map((n) => `<button data-na="${n}" class="${(manual.activity || 2) === n ? "on" : ""}">${n}</button>`).join("")}
+        </div>
+        <div class="card" id="nt-preview" style="margin-top:4px"></div>
+        <div class="field-label">Или задай вручную</div>
+        <div class="exedit-grid">
+          <label class="exedit-field"><span>Ккал</span><input id="nt-kcal" type="number" min="800" max="6000" value="${manual.kcal || ""}" placeholder="авто"></label>
+          <label class="exedit-field"><span>Белки, г</span><input id="nt-p" type="number" min="20" max="400" value="${manual.protein || ""}" placeholder="авто"></label>
+          <label class="exedit-field"><span>Жиры, г</span><input id="nt-f" type="number" min="10" max="300" value="${manual.fat || ""}" placeholder="авто"></label>
+          <label class="exedit-field"><span>Углеводы, г</span><input id="nt-c" type="number" min="0" max="900" value="${manual.carbs || ""}" placeholder="авто"></label>
+        </div>
+        <button class="btn btn-quiet danger" id="btn-nt-reset" style="width:100%;margin-top:14px">Считать автоматически</button>
+      </div>`;
+    const preview = () => {
+      const goal = ntargetBody.querySelector("#nt-goal .on")?.dataset.ng || "maintain";
+      const act = Number(ntargetBody.querySelector("#nt-act .on")?.dataset.na || 2);
+      const calc = GymNutrition.calcTargets(state.profile, act, goal) || t;
+      ntargetBody.querySelector("#nt-preview").innerHTML = `
+        <div class="row">${svg("i-flame")}<span class="k">Калории</span><span class="v"><b>${calc.kcal}</b> ккал</span></div>
+        <div class="row">${svg("i-bowl")}<span class="k">Б / Ж / У</span><span class="v">${calc.protein} / ${calc.fat} / ${calc.carbs} г</span></div>
+        <div class="row">${svg("i-info")}<span class="k" style="font-size:13px;color:var(--text2)">${(GymNutrition.ACTIVITY[act] || {}).desc || ""}</span></div>`;
+      ntargetBody._calc = calc;
+    };
+    preview();
+    ntargetBody.querySelectorAll("#nt-goal [data-ng]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ntargetBody.querySelectorAll("#nt-goal button").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on"); preview();
+      }));
+    ntargetBody.querySelectorAll("#nt-act [data-na]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ntargetBody.querySelectorAll("#nt-act button").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on"); preview();
+      }));
+    $("#btn-nt-reset").addEventListener("click", () => {
+      state.nutrition.targets = null;
+      writeNutrition(); closeSheet(NTARGET_OVERLAY, NTARGET_SHEET); renderNutrition();
+      hud("Нормы считаются автоматически");
+    });
+    ntargetBody._applyManual = () => {
+      const calc = ntargetBody._calc;
+      state.nutrition.targets = {
+        kcal: num($("#nt-kcal").value) || calc.kcal,
+        protein: num($("#nt-p").value) || calc.protein,
+        fat: num($("#nt-f").value) || calc.fat,
+        carbs: num($("#nt-c").value) || calc.carbs,
+        goal: ntargetBody.querySelector("#nt-goal .on")?.dataset.ng || "maintain",
+        activity: Number(ntargetBody.querySelector("#nt-act .on")?.dataset.na || 2),
+      };
+    };
+  }
+  $("#btn-nutr-targets").addEventListener("click", openTargetsSheet);
+  $("#btn-ntarget-cancel").addEventListener("click", () => closeSheet(NTARGET_OVERLAY, NTARGET_SHEET));
+  NTARGET_OVERLAY.addEventListener("click", () => closeSheet(NTARGET_OVERLAY, NTARGET_SHEET));
+  $("#btn-ntarget-save").addEventListener("click", () => {
+    if (ntargetBody._applyManual) ntargetBody._applyManual();
+    writeNutrition();
+    closeSheet(NTARGET_OVERLAY, NTARGET_SHEET);
+    renderNutrition();
+    hud("Нормы сохранены");
+  });
+
   /* ================= ОТЧЁТ АГЕНТА-ЭКСПЕРТА ================= */
   const reportOverlay = $("#report-overlay"), reportSheet = $("#sheet-report"), reportBody = $("#report-body");
   const STATUS_META = {
@@ -1748,6 +2031,7 @@
   async function boot() {
     readSettings(); readProfile(); applyTheme();
     bindProfile();
+    readNutrition();
     state.plans = readPlans().map(migratePlan);
     state.history = readHistory();
     state.customEx = readCustomEx();

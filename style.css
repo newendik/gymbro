@@ -960,6 +960,12 @@ b, strong { font-weight: 650; }
 }
 .food-grams:focus { border-color: var(--accent); background: var(--surface); }
 .nutr-empty-day { text-align: center; padding: 26px 10px 8px; color: var(--text2); font-size: 14px; }
+.nutr-hist-row {
+  display: flex; align-items: center; gap: 10px; padding: 7px 0;
+}
+.nutr-hist-row + .nutr-hist-row { border-top: 1px solid var(--line); }
+.nutr-hist-day { width: 42px; font-size: 12px; color: var(--text2); font-weight: 600; text-transform: uppercase; }
+.nutr-hist-row b { font-size: 13px; font-variant-numeric: tabular-nums; width: 44px; text-align: right; }
 
 /* ---------- Свои упражнения ---------- */
 .pick-new-ex { border-top: 1px solid var(--line); padding: 12px 18px; }

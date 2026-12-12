@@ -1,10 +1,12 @@
 /* GymBro — Service Worker (network-first, offline fallback) */
-const CACHE = "gymbro.v7";
+const CACHE = "gymbro.v8";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./planner.js",
+  "./coach.js",
+  "./nutrition.js",
   "./app.js",
   "./manifest.webmanifest",
   "./favicon.svg",
