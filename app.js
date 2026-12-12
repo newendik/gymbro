@@ -1207,6 +1207,7 @@
           <div class="row-move">
             <button data-move="up" data-mi="${i}" aria-label="Выше">${svg("i-up")}</button>
             <button data-move="down" data-mi="${i}" aria-label="Ниже">${svg("i-down")}</button>
+            <button data-copy-ex="${i}" aria-label="Дублировать">${svg("i-copy")}</button>
           </div>
         </div>
         <div class="build-row-controls">
@@ -1227,8 +1228,13 @@
     }).join("");
 
     dom.buildScroll.innerHTML = `
-      <h3 class="section-label" style="margin:14px 2px 9px">${esc(day.title || `День ${state.buildDay + 1}`)} · ${(day.items || []).length} ${exWord((day.items || []).length)}</h3>
+      <input class="day-title-inp" id="inp-day-title" maxlength="60" placeholder="Название дня (например: Грудь и трицепс)" value="${esc(day.title || "")}">
+      <h3 class="section-label" style="margin:4px 2px 9px">День ${state.buildDay + 1} · ${(day.items || []).length} ${exWord((day.items || []).length)}</h3>
       <div class="build-list">${items || `<div class="card empty" style="padding:30px 14px"><p style="margin:0">Нажми «Добавить упражнение»</p></div>`}</div>`;
+
+    const titleInp = $("#inp-day-title");
+    titleInp.addEventListener("input", () => { day.title = titleInp.value; });
+    titleInp.addEventListener("blur", () => renderBuilder());
 
     dom.buildScroll.querySelectorAll("[data-bact]").forEach((btn) =>
       btn.addEventListener("click", () => {
@@ -1268,6 +1274,15 @@
         const tmp = arr[idx]; arr[idx] = arr[to]; arr[to] = tmp;
         renderBuildDay();
       }));
+
+    dom.buildScroll.querySelectorAll("[data-copy-ex]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.copyEx);
+        const arr = state.build.days[state.buildDay].items;
+        const copy = JSON.parse(JSON.stringify(arr[idx]));
+        arr.splice(idx + 1, 0, copy);
+        renderBuildDay();
+      }));
   }
 
   /* ================= ПАЛИТРА ================= */
@@ -1292,7 +1307,20 @@
       list = list.filter((e) => e.name.toLowerCase().includes(q) || e.muscle.toLowerCase().includes(q));
     }
 
-    const used = new Set(((state.build.days[state.buildDay] || {}).items || []).map((x) => x.exercise_id));
+    /* умная палитра: сначала то, что уже тренировал и что есть в этой программе */
+    const dayItems = ((state.build.days[state.buildDay] || {}).items || []);
+    const used = new Set(dayItems.map((x) => x.exercise_id));
+    const inProgram = new Set((state.build.days || []).flatMap((d) => (d.items || []).map((x) => x.exercise_id)));
+    const trained = new Set();
+    state.history.forEach((h) => (h.items || []).forEach((it) => trained.add(it.exercise_id)));
+    const score = (e) =>
+      (used.has(e.id) ? -100 : 0) +
+      (state.pick.muscle !== "all" && e.muscle === state.pick.muscle ? -50 : 0) +
+      (trained.has(e.id) ? -20 : 0) +
+      (inProgram.has(e.id) ? -10 : 0) +
+      (e.custom ? -30 : 0);
+    list = list.slice().sort((a, b) => score(a) - score(b));
+
     dom.pickList.innerHTML = list.slice(0, 90).map((ex, i) => {
       const color = MUSCLE_COLOR[ex.muscle] || "#64748B";
       const added = used.has(ex.id);
