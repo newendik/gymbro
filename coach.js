@@ -48,6 +48,32 @@
      ================================================================== */
   var TEMPLATES = [
     {
+      id: "upper_lower_2", name: "Верх / Низ (2 дня)", source: "Классический сплит · r/Fitness",
+      goal: "power", levels: ["beginner", "intermediate"], places: ["full_gym", "dumbbell"], days: [2],
+      icon: "i-layers",
+      note: "Минимум дней, максимум смысла: одна неделя — два дня, каждая группа получает по два стимула.",
+      splits: {
+        2: [
+          { title: "Верх тела", muscles: ["Грудь", "Спина", "Плечи", "Трицепс", "Бицепс"] },
+          { title: "Низ тела + пресс", muscles: ["Квадрицепс", "Бицепс бедра", "Ягодицы", "Икры", "Пресс"] },
+        ],
+      },
+      scheme: { compound: { sets: 4, reps: "6–10", rest: 150 }, iso: { sets: 3, reps: "10–15", rest: 75 } },
+    },
+    {
+      id: "full_body_2", name: "Фулбоди 2 раза", source: "Базовые программы новичка · Starting Strength / r/Fitness",
+      goal: "fitness", levels: ["beginner"], places: ["home", "dumbbell", "full_gym"], days: [2],
+      icon: "i-sprout",
+      note: "Всё тело за одну тренировку: три базовых паттерна и добивка. Идеально для старта.",
+      splits: {
+        2: [
+          { title: "Фулбоди A", muscles: ["Квадрицепс", "Грудь", "Спина"] },
+          { title: "Фулбоди B", muscles: ["Бицепс бедра", "Плечи", "Спина", "Пресс"] },
+        ],
+      },
+      scheme: { compound: { sets: 3, reps: "8–12", rest: 120 }, iso: { sets: 3, reps: "12–15", rest: 60 } },
+    },
+    {
       id: "stronglifts", name: "StrongLifts 5×5", source: "Mehdi Hadim · stronglifts.com",
       goal: "power", levels: ["beginner"], places: ["full_gym"], days: [3],
       icon: "i-barbell",
@@ -312,6 +338,38 @@
       scheme: { compound: { sets: 4, reps: "10–15", rest: 90 }, iso: { sets: 3, reps: "15–20", rest: 45 } },
     },
     {
+      id: "db_ppl5", name: "Гантели: 5 дней", source: "Домашняя программа с гантелями",
+      goal: "fitness", levels: ["intermediate", "advanced"], places: ["dumbbell", "home"], days: [5],
+      icon: "i-dumbbell",
+      note: "Пять дней с гантелями и собственным весом: сплит по группам без тренажёров.",
+      splits: {
+        5: [
+          { title: "Грудь", muscles: ["Грудь", "Трицепс"] },
+          { title: "Спина", muscles: ["Спина", "Бицепс"] },
+          { title: "Ноги", muscles: ["Квадрицепс", "Бицепс бедра", "Икры"] },
+          { title: "Плечи", muscles: ["Плечи", "Пресс"] },
+          { title: "Руки + кор", muscles: ["Бицепс", "Трицепс", "Пресс"] },
+        ],
+      },
+      scheme: { compound: { sets: 4, reps: "10–15", rest: 90 }, iso: { sets: 3, reps: "15–20", rest: 45 } },
+    },
+    {
+      id: "home_full5", name: "Дома: 5 дней", source: "Домашняя программа · свой вес и резинки",
+      goal: "fitness", levels: ["beginner", "intermediate"], places: ["home"], days: [5],
+      icon: "i-home",
+      note: "Пять коротких домашних тренировок без инвентаря: всё тело по блокам.",
+      splits: {
+        5: [
+          { title: "Верх: жим", muscles: ["Грудь", "Трицепс"] },
+          { title: "Верх: тяга", muscles: ["Спина", "Бицепс"] },
+          { title: "Ноги", muscles: ["Квадрицепс", "Бицепс бедра", "Икры"] },
+          { title: "Плечи", muscles: ["Плечи"] },
+          { title: "Кор", muscles: ["Пресс", "Ягодицы"] },
+        ],
+      },
+      scheme: { compound: { sets: 3, reps: "12–15", rest: 90 }, iso: { sets: 3, reps: "15–20", rest: 45 } },
+    },
+    {
       id: "convict", name: "Convict Conditioning", source: "Paul Wade · каллистеника",
       goal: "fitness", levels: ["beginner", "intermediate"], places: ["home"], days: [3, 4],
       icon: "i-sprout",
@@ -430,9 +488,15 @@
   }
 
   /* ---------------- Аудит ---------------- */
-  function restBand(it) {
-    if (it.compound) return SMALL.has(it.muscle) ? REST_NORM.compound_small : REST_NORM.compound_big;
-    return SMALL.has(it.muscle) ? REST_NORM.iso_small : REST_NORM.iso_big;
+  /* Секунды отдыха по типу упражнения и размеру мышцы.
+     Для фитнес-цели допустимы более короткие паузы, чем для силовой. */
+  function restBand(it, goal) {
+    var soft = goal === "fitness";
+    if (it.compound) {
+      if (SMALL.has(it.muscle)) return soft ? { min: 60, max: 150 } : { min: 90, max: 180 };
+      return soft ? { min: 90, max: 210 } : { min: 120, max: 240 };
+    }
+    return SMALL.has(it.muscle) ? { min: 30, max: 75 } : { min: 45, max: 105 };
   }
 
   function sessionSeconds(day) {
@@ -464,6 +528,7 @@
   function review(plan, opts) {
     opts = opts || {};
     var level = opts.level || "intermediate";
+    var goal = opts.goal || "power";
     var norm = VOLUME_NORM[level] || VOLUME_NORM.intermediate;
     var checks = [];
     var fixed = [];
@@ -474,26 +539,32 @@
 
     /* 1. Объём на крупную мышцу */
     var st = weeklyStats(plan);
+    var dayCount = (plan.days || []).length;
+    /* при 2 тренировках в неделю нормальный минимум ниже — за одну сессию не наберёшь */
+    var minSets = dayCount <= 2 ? Math.round(norm.min * 0.6) : norm.min;
     var over = [], under = [];
     BIG.forEach(function (m) {
       var v = st.byMuscle[m] || 0;
       if (!v) return;
       if (v > norm.hard) over.push(m + " — " + v + " подходов");
-      else if (v < norm.min) under.push(m + " — " + v);
+      else if (v < minSets) under.push(m + " — " + v);
     });
     if (over.length) add("volume", "Объём нагрузки", "warn",
-      "Слишком много: " + over.join(", ") + ". Норма до " + norm.hard + " подходов на группу в неделю.", 8);
+      "Слишком много: " + over.join(", ") + ". Норма до " + norm.hard + " подходов на группу в неделю.", 6);
     else if (under.length) add("volume", "Объём нагрузки", "warn",
-      "Мало стимула: " + under.join(", ") + ". Цель — от " + norm.min + " подходов на крупную группу.", 6);
+      "Мало стимула: " + under.join(", ") + ". Цель — от " + minSets + " подходов на крупную группу.", 4);
     else add("volume", "Объём нагрузки", "ok",
-      "Подходов на мышцу в неделю в рабочем диапазоне (" + norm.min + "–" + norm.max + ").", 0);
+      "Подходов на мышцу в неделю в рабочем диапазоне (от " + minSets + " до " + norm.max + ").", 0);
 
     /* 2. Частота */
+    var daysCount = (plan.days || []).length;
     var lowFreq = BIG.filter(function (m) {
       return (st.byMuscle[m] || 0) > 0 && (st.freq[m] || 0) < norm.freq;
     });
-    if (lowFreq.length) add("frequency", "Частота нагрузки", "warn",
-      "Реже " + norm.freq + " раза в неделю: " + lowFreq.join(", ") + ".", 5);
+    if (lowFreq.length && daysCount >= 4) add("frequency", "Частота нагрузки", "warn",
+      "Реже " + norm.freq + " раза в неделю: " + lowFreq.join(", ") + ". Добавь день или второй заход на группу.", 3);
+    else if (lowFreq.length) add("frequency", "Частота нагрузки", "ok",
+      "При " + daysCount + " тренировках в неделю каждая крупная группа прорабатывается один раз — это нормально.", 0);
     else add("frequency", "Частота нагрузки", "ok",
       "Крупные группы нагружаются минимум " + norm.freq + " раз(а) в неделю.", 0);
 
@@ -502,7 +573,7 @@
     var ratio = pull > 0 ? push / pull : (push > 0 ? 9 : 1);
     if (ratio < 0.7 || ratio > 1.45) add("balance", "Баланс жим / тяга", "warn",
       "Соотношение " + round1(push / Math.max(1, pull)) + " — перекос в сторону " +
-      (ratio > 1.45 ? "жимов" : "тяг").Ratio должен быть ближе к 1.", 7);
+      (ratio > 1.45 ? "жимов" : "тяг") + ". Стремись к балансу около 1:1.", 7);
     else add("balance", "Баланс жим / тяга", "ok",
       "Жимов " + push + ", тяг " + pull + " подходов — баланс соблюдён.", 0);
 
@@ -526,7 +597,7 @@
     var restBad = [];
     (plan.days || []).forEach(function (d) {
       (d.items || []).forEach(function (it) {
-        var band = restBand(it), r = it.rest_sec || 0;
+        var band = restBand(it, goal), r = it.rest_sec || 0;
         if (r < band.min - 15 || r > band.max + 30) {
           restBad.push(it.name + " — " + fmtRest(r) + " (нужно " + band.min + "–" + band.max + " с)");
         }
@@ -565,7 +636,6 @@
     else add("dupes", "Однообразность", "ok", "Паттерны движений разнообразны.", 0);
 
     /* 8. Соответствие цели */
-    var goal = opts.goal || "power";
     var repsBad = [];
     (plan.days || []).forEach(function (d) {
       (d.items || []).forEach(function (it) {
@@ -582,12 +652,31 @@
 
     /* ---------- Авто-исправления ---------- */
     if (orderBad.length) { fixOrder(plan); fixed.push("Переставил базовые упражнения в начало дней"); }
-    if (restBad.length) { fixRest(plan); fixed.push("Выровнял отдых под тип упражнения"); }
+    if (restBad.length) { fixRest(plan, goal); fixed.push("Выровнял отдых под тип упражнения"); }
     if (long.length) { fixSession(plan); fixed.push("Убрал лишние изолирующие упражнения из затянутых дней"); }
     var totalSets = (plan.days || []).reduce(function (a, d) {
       return a + (d.items || []).reduce(function (x, it) { return x + (it.sets || 0); }, 0);
     }, 0);
     if (over.length && totalSets > 0) { fixVolume(plan, norm.hard); fixed.push("Срезал объём до безопасного предела"); }
+    if (under.length) {
+      var added = fixUnderVolume(plan, minSets);
+      if (added) fixed.push("Добрал подходы на отстающие группы");
+    }
+
+    /* перечитываем объём после исправлений, чтобы отчёт показывал итог */
+    var stAfter = weeklyStats(plan);
+    var volCheck = checks.filter(function (c) { return c.id === "volume"; })[0];
+    if (volCheck && volCheck.status !== "ok") {
+      var still = BIG.filter(function (m) {
+        var v = stAfter.byMuscle[m] || 0;
+        return v > 0 && (v > norm.hard || v < minSets);
+      });
+      if (!still.length) {
+        volCheck.status = "ok";
+        volCheck.detail = "После авто-исправлений подходов на мышцу в неделю в рабочем диапазоне.";
+        volCheck.penalty = 0;
+      }
+    }
 
     var penalty = checks.reduce(function (a, c) { return a + c.penalty; }, 0);
     var score = Math.max(20, 100 - penalty - fixed.length * 0);
@@ -606,10 +695,10 @@
     });
   }
 
-  function fixRest(plan) {
+  function fixRest(plan, goal) {
     (plan.days || []).forEach(function (d) {
       (d.items || []).forEach(function (it) {
-        var band = restBand(it);
+        var band = restBand(it, goal);
         var r = it.rest_sec || band.min;
         it.rest_sec = Math.max(band.min, Math.min(band.max, r));
       });
@@ -640,6 +729,30 @@
         if (s > hardCap && it.sets > 2) { it.sets -= 1; }
       });
     });
+  }
+
+  /* Добираем подходы там, где стимула не хватает (крупные группы) */
+  function fixUnderVolume(plan, minSets) {
+    var touched = false;
+    for (var guard = 0; guard < 12; guard++) {
+      var st = weeklyStats(plan);
+      var target = null;
+      for (var i = 0; i < BIG.length; i++) {
+        var m = BIG[i];
+        if ((st.byMuscle[m] || 0) > 0 && (st.byMuscle[m] || 0) < minSets) { target = m; break; }
+      }
+      if (!target) break;
+      var done = false;
+      (plan.days || []).forEach(function (d) {
+        if (done) return;
+        (d.items || []).forEach(function (it) {
+          if (done || it.muscle !== target || it.sets >= 5) return;
+          it.sets += 1; done = true; touched = true;
+        });
+      });
+      if (!done) break;
+    }
+    return touched;
   }
 
   /* ---------- Утилиты ---------- */

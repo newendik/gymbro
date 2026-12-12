@@ -870,6 +870,24 @@ b, strong { font-weight: 650; }
 .guide-note .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 
 /* ---------- Отчёт агента ---------- */
+.plan-check {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  margin-top: 12px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--surface);
+  transition: border-color .18s var(--ease);
+}
+.plan-check:hover { border-color: var(--accent-line); }
+.plan-check:active { transform: scale(.99); }
+.pc-ic {
+  width: 38px; height: 38px; border-radius: 11px; flex: none;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.pc-ic .ic { width: 20px; height: 20px; }
+.pc-main { flex: 1; min-width: 0; }
+.pc-main b { display: block; font-size: 14.5px; font-weight: 650; }
+.pc-main span { display: block; font-size: 12px; color: var(--text2); }
 .report-score {
   display: flex; align-items: center; gap: 14px;
   border: 1px solid var(--line); border-radius: var(--r-lg);

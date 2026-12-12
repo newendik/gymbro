@@ -160,7 +160,7 @@
   function readSettings() {
     const raw = readJSON(KEYS.settings, {});
     state.settings.theme = ["light", "dark", "system"].includes(raw.theme) ? raw.theme : "system";
-    state.settings.anim = raw.anim !== false;
+    state.settings.anim = true; /* анимации всегда включены */
   }
   const writeSettings = () => writeJSON(KEYS.settings, state.settings);
 
@@ -249,8 +249,6 @@
   }
   function syncSettingsUI() {
     $$("[data-th]").forEach((b) => b.classList.toggle("on", b.dataset.th === state.settings.theme));
-    const sw = $("#sw-anim");
-    if (sw) sw.classList.toggle("on", state.settings.anim);
   }
   if (window.matchMedia) {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -553,7 +551,6 @@
     dom.planAbTitle.textContent = p.title;
     renderPlan();
     navigate("plan");
-    if (p.review) showReport(p.review);
   }
 
   function renderPlan() {
@@ -580,7 +577,15 @@
           <div class="hero-stat">${svg("i-check")}<b>${sets}</b><span>подходов</span></div>
         </div>
         ${p.program_src ? `<p class="prog-src">${svg("i-info")}<span>${esc(p.program_src)}</span></p>` : ""}
-      </div>`;
+      </div>
+      ${p.review ? `<button class="plan-check" id="btn-plan-check">
+        <span class="pc-ic">${svg("i-cpu")}</span>
+        <span class="pc-main"><b>Проверка эксперта · ${p.review.score}/100</b>
+          <span>${esc(p.review.grade)}${p.review.template ? " · эталон «" + esc(p.review.template.name) + "»" : ""}</span></span>
+        <span class="chev">${svg("i-chev-r")}</span>
+      </button>` : ""}`;
+    const chk = $("#btn-plan-check");
+    if (chk) chk.addEventListener("click", () => showReport(p.review));
 
     if (isPower && state.view === "weeks") { renderCalendar(); return; }
 
@@ -1439,6 +1444,55 @@
     if (el) el.textContent = state.customEx.length ? String(state.customEx.length) : "";
   }
 
+  function renderMyEx() {
+    const list = state.customEx.slice().sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    myexBody.innerHTML = list.length ? `
+      <div class="step-anim">
+        <h3 class="sheet-title">Мои упражнения</h3>
+        ${list.map((ex) => `
+          <div class="myex-row">
+            ${tile("i-dumbbell", MUSCLE_COLOR[ex.muscle] || "var(--accent)", true)}
+            <div class="mx-info"><b>${esc(ex.name)}</b><span>${esc(ex.muscle)} · ${esc(EX_EQUIP_LABEL[ex.equipment] || "")}</span></div>
+            <button class="myex-edit" data-mx-edit="${esc(ex.id)}" aria-label="Изменить">${svg("i-pencil")}</button>
+            <button class="myex-del" data-mx-del="${esc(ex.id)}" aria-label="Удалить">${svg("i-trash")}</button>
+          </div>`).join("")}
+      </div>`
+      : `<div class="empty step-anim">
+          <div class="empty-badge">${svg("i-dumbbell")}</div>
+          <h3>Своих упражнений пока нет</h3>
+          <p>Добавь упражнение — и оно появится в палитре при составлении программ.</p>
+          <button class="btn btn-primary" id="btn-myex-first">${svg("i-plus")}Создать</button>
+        </div>`;
+    const first = $("#btn-myex-first");
+    if (first) first.addEventListener("click", () => { closeSheet(MYEX_OVERLAY, MYEX_SHEET); setTimeout(() => openExEditor(null), 220); });
+    myexBody.querySelectorAll("[data-mx-edit]").forEach((b) =>
+      b.addEventListener("click", () => { closeSheet(MYEX_OVERLAY, MYEX_SHEET); setTimeout(() => openExEditor(b.dataset.mxEdit), 220); }));
+    myexBody.querySelectorAll("[data-mx-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const ex = state.customEx.find((e) => e.id === b.dataset.mxDel);
+        if (!ex) return;
+        const ok = await showAlert({
+          title: "Удалить упражнение?",
+          message: `«${ex.name}» исчезнет из палитры. В уже сохранённых программах оно останется.`,
+          icon: "i-trash",
+          actions: [{ label: "Отмена", value: false }, { label: "Удалить", value: true, danger: true }],
+        });
+        if (!ok) return;
+        state.customEx = state.customEx.filter((e) => e.id !== ex.id);
+        writeCustomEx(); rebuildCatalog(); renderMyEx(); syncMyExCount();
+        hud("Удалено");
+      }));
+  }
+
+  $("#btn-open-myex").addEventListener("click", () => { renderMyEx(); openSheet(MYEX_OVERLAY, MYEX_SHEET); });
+  $("#btn-myex-close").addEventListener("click", () => closeSheet(MYEX_OVERLAY, MYEX_SHEET));
+  MYEX_OVERLAY.addEventListener("click", () => closeSheet(MYEX_OVERLAY, MYEX_SHEET));
+  $("#btn-myex-new").addEventListener("click", () => { closeSheet(MYEX_OVERLAY, MYEX_SHEET); setTimeout(() => openExEditor(null), 220); });
+  $("#btn-exedit-cancel").addEventListener("click", () => closeSheet(EXEDIT_OVERLAY, EXEDIT_SHEET));
+  EXEDIT_OVERLAY.addEventListener("click", () => closeSheet(EXEDIT_OVERLAY, EXEDIT_SHEET));
+  $("#btn-exedit-save").addEventListener("click", saveExEditor);
+  $("#btn-pick-new-ex").addEventListener("click", () => { closeSheet(dom.pickOverlay, dom.sheetPick); setTimeout(() => openExEditor(null), 220); });
+
   /* ================= ГАЙД ================= */
   const GUIDE = {
     ios: {
@@ -1807,6 +1861,7 @@
         activity: Number(ntargetBody.querySelector("#nt-act .on")?.dataset.na || 2),
       };
     };
+    openSheet(NTARGET_OVERLAY, NTARGET_SHEET);
   }
   $("#btn-nutr-targets").addEventListener("click", openTargetsSheet);
   $("#btn-ntarget-cancel").addEventListener("click", () => closeSheet(NTARGET_OVERLAY, NTARGET_SHEET));
@@ -1992,10 +2047,6 @@
     state.settings.theme = b.dataset.th;
     writeSettings(); applyTheme();
   }));
-  $("#sw-anim").addEventListener("click", () => {
-    state.settings.anim = !state.settings.anim;
-    writeSettings(); applyTheme();
-  });
   $("#btn-reset-data").addEventListener("click", async () => {
     const ok = await showAlert({
       title: "Удалить все данные?",
