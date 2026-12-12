@@ -109,17 +109,6 @@ try {
 
       <div class="metric-strip" id="home-metrics"></div>
 
-      <div class="quick-row">
-        <button class="quick" id="btn-catalog-home">
-          <span class="quick-ic"><svg class="ic"><use href="#i-grid"/></svg></span>
-          <span><b>Каталог</b><small>29 программ</small></span>
-        </button>
-        <button class="quick" id="btn-install-home">
-          <span class="quick-ic"><svg class="ic"><use href="#i-download"/></svg></span>
-          <span><b>Установить</b><small>на рабочий стол</small></span>
-        </button>
-      </div>
-
       <div id="plans-section">
         <div class="section-head">
           <h3 class="section-label">Мои программы</h3>
@@ -157,14 +146,20 @@ try {
       <div class="ab-left"><h1 class="ab-title">Прогресс</h1></div>
     </header>
     <main class="scroll" id="stats-scroll">
-      <div class="stat-hero">
+      <div class="stat-hero two">
         <div class="stat-big"><b id="stat-total">0</b><span>тренировок</span></div>
         <div class="stat-big"><b id="stat-streak">0</b><span>дней подряд</span></div>
-        <div class="stat-big"><b id="stat-volume">0</b><span>тонн объёма</span></div>
       </div>
 
-      <div class="section-head"><h3 class="section-label">Объём по неделям</h3></div>
-      <div class="card chart-card"><div class="bars" id="stats-bars"></div></div>
+      <div class="section-head">
+        <h3 class="section-label">Календарь</h3>
+        <div class="cal-nav">
+          <button class="icon-btn" id="btn-cal-prev" aria-label="Предыдущий месяц"><svg class="ic"><use href="#i-chev-l"/></svg></button>
+          <span class="cal-month-label" id="cal-month-label"></span>
+          <button class="icon-btn" id="btn-cal-next" aria-label="Следующий месяц"><svg class="ic"><use href="#i-chev-r"/></svg></button>
+        </div>
+      </div>
+      <div class="card cal-month" id="cal-month"></div>
 
       <div class="section-head"><h3 class="section-label">Личные рекорды</h3></div>
       <div class="card" id="stats-prs"></div>
@@ -209,7 +204,13 @@ try {
       </div>
 
       <div class="section-head"><h3 class="section-label">Тело</h3></div>
-      <div class="card form-grid">
+      <div class="card">
+        <div class="theme-row" style="grid-template-columns:1fr 1fr" id="sex-row">
+          <button class="theme-opt" data-sex="m"><svg class="ic"><use href="#i-user"/></svg><span>Мужской</span></button>
+          <button class="theme-opt" data-sex="f"><svg class="ic"><use href="#i-user"/></svg><span>Женский</span></button>
+        </div>
+      </div>
+      <div class="card form-grid" style="margin-top:10px">
         <label class="field">
           <span>Возраст</span>
           <div class="field-inp"><input id="profile-age" type="number" min="10" max="99" inputmode="numeric" placeholder="—"><i>лет</i></div>

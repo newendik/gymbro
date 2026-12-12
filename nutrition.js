@@ -74,21 +74,28 @@
   };
   var GOAL_ADJ = { cut: -0.18, maintain: 0, bulk: 0.12 };
   var PROTEIN_G = { cut: 2.0, maintain: 1.7, bulk: 1.8 };
-  var FAT_G = { cut: 0.9, maintain: 0.9, bulk: 0.9 };
+  /* доля калорий из жиров — в диапазоне 20–35% (рекомендации по здоровому питанию) */
+  var FAT_PCT = { cut: 0.26, maintain: 0.27, bulk: 0.24 };
+  var FAT_MIN_G = 0.8;   /* не ниже 0.8 г/кг для гормонального фона */
 
   function calcTargets(profile, activity, goal) {
     var age = Number(profile.age), height = Number(profile.height), weight = Number(profile.weight);
     if (!(age > 10 && height > 100 && weight > 30)) return null;
     var sex = profile.sex === "f" ? "f" : "m";
+    /* Миффлин — Сан Жеор, 1990 */
     var bmr = sex === "f"
       ? 10 * weight + 6.25 * height - 5 * age - 161
       : 10 * weight + 6.25 * height - 5 * age + 5;
     var act = ACTIVITY[activity] || ACTIVITY[2];
-    var kcal = Math.round(bmr * act.k * (1 + (GOAL_ADJ[goal] || 0)) / 10) * 10;
+    var tdee = bmr * act.k;
+    var kcal = Math.round(tdee * (1 + (GOAL_ADJ[goal] || 0)) / 10) * 10;
     var protein = Math.round(weight * (PROTEIN_G[goal] || 1.7));
-    var fat = Math.round(weight * (FAT_G[goal] || 0.9));
+    var fat = Math.max(Math.round(weight * FAT_MIN_G), Math.round((kcal * (FAT_PCT[goal] || 0.27)) / 9));
     var carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-    return { kcal: kcal, protein: protein, fat: fat, carbs: carbs };
+    return {
+      kcal: kcal, protein: protein, fat: fat, carbs: carbs,
+      bmr: Math.round(bmr), tdee: Math.round(tdee),
+    };
   }
 
   /* КБЖУ порции: grams — вес в граммах */

@@ -43,7 +43,7 @@
     programs: [],
     plans: [],
     history: [],
-    profile: { name: "", age: "", height: "", weight: "" },
+    profile: { name: "", sex: "m", age: "", height: "", weight: "" },
     plan: null,
     day: 0,
     view: "days",
@@ -77,7 +77,7 @@
     homeEmpty: $("#home-empty"),
     catalogScroll: $("#catalog-scroll"), catalogAbTitle: $("#catalog-ab-title"), catalogBack: $("#btn-catalog-back"),
     statsScroll: $("#stats-scroll"), statTotal: $("#stat-total"), statStreak: $("#stat-streak"),
-    statVolume: $("#stat-volume"), statsBars: $("#stats-bars"), statsPrs: $("#stats-prs"),
+    statsPrs: $("#stats-prs"),
     statsHistory: $("#stats-history"), statsEmpty: $("#stats-empty"),
     profileAvatar: $("#profile-avatar"), profileName: $("#profile-name"), profileSub: $("#profile-sub"),
     profileAge: $("#profile-age"), profileHeight: $("#profile-height"), profileWeight: $("#profile-weight"),
@@ -119,6 +119,7 @@
   };
   const dayWord = (n) => plural(n, "день", "дня", "дней");
   const exWord = (n) => plural(n, "упражнение", "упражнения", "упражнений");
+  const setWord = (n) => plural(n, "подход", "подхода", "подходов");
   const fmtDate = (iso) => {
     if (!iso) return "";
     const d = new Date(iso);
@@ -168,6 +169,7 @@
     const raw = readJSON(KEYS.profile, {});
     state.profile = {
       name: typeof raw.name === "string" ? raw.name : "",
+      sex: raw.sex === "f" ? "f" : "m",
       age: raw.age ?? "", height: raw.height ?? "", weight: raw.weight ?? "",
     };
   }
@@ -340,7 +342,6 @@
           ${next
             ? `<button class="btn btn-primary" id="hero-continue">${svg("i-play")}Тренировка</button>`
             : `<button class="btn btn-primary" id="hero-start">${svg("i-grid")}Каталог</button>`}
-          <button class="btn btn-quiet" id="hero-new">${svg("i-plus")}Своя</button>
         </div>
       </div>
       <div class="ring-wrap">
@@ -389,8 +390,6 @@
     if (hc) hc.addEventListener("click", () => { openPlan(plans[0].id); });
     const hs = $("#hero-start");
     if (hs) hs.addEventListener("click", () => { state.catalogSel = null; renderCatalog(); navigate("catalog"); });
-    const hn = $("#hero-new");
-    if (hn) hn.addEventListener("click", openWizard);
   }
 
   function countPRs() {
@@ -486,7 +485,7 @@
     const total = pr.days.reduce((a, d) => a + d.items.length, 0);
 
     dom.catalogScroll.innerHTML = `
-      <div class="hero-card prog-hero rise" style="background:var(--accent)">
+      <div class="hero-card prog-hero rise">
         <div class="prog-hero-icon">${svg(pr.icon)}</div>
         <h2>${esc(pr.name)}</h2>
         <p class="hero-sub">${esc(pr.desc)}</p>
@@ -568,7 +567,7 @@
     const items = (p.days || []).reduce((a, d) => a + ((d.items || []).length), 0);
     const sets = (p.days || []).reduce((a, d) => a + (d.items || []).reduce((x, i) => x + (i.sets || 0), 0), 0);
     dom.planHero.innerHTML = `
-      <div class="hero-card" style="background:var(--accent)">
+      <div class="hero-card">
         <h2>${esc(p.title)}</h2>
         <p class="hero-sub">${g.label} · ${eq.label}${p.created_at ? " · с " + fmtDate(p.created_at) : ""}</p>
         <div class="hero-stats">
@@ -925,33 +924,10 @@
   function renderStats() {
     const h = state.history;
     dom.statsEmpty.hidden = h.length > 0;
-    const vol = h.reduce((a, x) => a + (x.volume || 0), 0) / 1000;
     dom.statTotal.textContent = h.length;
     dom.statStreak.textContent = streakDays();
-    dom.statVolume.textContent = round1(vol);
 
-    // Бары: последние 6 недель
-    const weeks = [];
-    const now = new Date(); now.setHours(0, 0, 0, 0);
-    const dow = (now.getDay() + 6) % 7;
-    const monday = new Date(now); monday.setDate(now.getDate() - dow);
-    for (let i = 5; i >= 0; i--) {
-      const start = new Date(monday); start.setDate(monday.getDate() - i * 7);
-      const end = new Date(start); end.setDate(start.getDate() + 7);
-      const v = h.filter((x) => {
-        const d = new Date(x.finishedAt || x.date);
-        return d >= start && d < end;
-      }).reduce((a, x) => a + (x.volume || 0), 0) / 1000;
-      weeks.push({ v, label: i === 0 ? "тек" : "-" + i });
-    }
-    const maxV = Math.max(...weeks.map((w) => w.v), 1);
-    const anyData = weeks.some((w) => w.v > 0);
-    dom.statsBars.innerHTML = anyData ? weeks.map((w) => `
-      <div class="bar">
-        <span class="bar-val">${w.v ? round1(w.v) : ""}</span>
-        <div class="bar-fill ${w.v ? "" : "zero"}" style="height:${Math.max(3, (w.v / maxV) * 100)}%"></div>
-        <span class="bar-label">${w.label}</span>
-      </div>`).join("") : `<div class="bars-empty">Заверши тренировку — график появится здесь</div>`;
+    renderCalMonth();
 
     // Рекорды
     const best = {};
@@ -988,6 +964,51 @@
     }).join("");
   }
 
+  /* ---------- Календарь месяца: стабильность тренировок ---------- */
+  let statsCalOffset = 0;
+
+  function renderCalMonth() {
+    const box = $("#cal-month");
+    if (!box) return;
+    const base = new Date(); base.setDate(1); base.setHours(0, 0, 0, 0);
+    base.setMonth(base.getMonth() + statsCalOffset);
+    const y = base.getFullYear(), m = base.getMonth();
+
+    const counts = {};
+    state.history.forEach((h) => { if (h.date) counts[h.date] = (counts[h.date] || 0) + 1; });
+    const todayIso = isoOf(new Date());
+
+    const firstDow = (new Date(y, m, 1).getDay() + 6) % 7; // пн = 0
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+
+    let cells = "";
+    for (let i = 0; i < firstDow; i++) cells += `<span class="cal-cell empty"></span>`;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const c = counts[iso] || 0;
+      const cls = ["cal-cell", c ? "done" : "", iso === todayIso ? "today" : ""].filter(Boolean).join(" ");
+      cells += `<span class="${cls}"${c ? ` title="${c} тренировк${plural(c, "а", "и", "")}"` : ""}>${d}${c ? `<i>${c}</i>` : ""}</span>`;
+    }
+
+    const label = base.toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+    $("#cal-month-label").textContent = label.charAt(0).toUpperCase() + label.slice(1);
+    $("#btn-cal-prev").disabled = false;
+    $("#btn-cal-next").disabled = statsCalOffset >= 0;
+
+    const streak = streakDays();
+    box.innerHTML = `
+      <div class="cal-weekdays">${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((w) => `<span>${w}</span>`).join("")}</div>
+      <div class="cal-grid">${cells}</div>
+      <div class="cal-legend">
+        <span><i class="on"></i>тренировка</span>
+        <span><i></i>день отдыха</span>
+      </div>
+      ${streak > 1 ? `<div class="cal-streak-note">${svg("i-zap")} Серия: ${streak} ${dayWord(streak)} подряд — так держать!</div>` : ""}`;
+  }
+
+  $("#btn-cal-prev").addEventListener("click", () => { statsCalOffset--; renderCalMonth(); });
+  $("#btn-cal-next").addEventListener("click", () => { if (statsCalOffset < 0) { statsCalOffset++; renderCalMonth(); } });
+
   /* ================= ПРОФИЛЬ ================= */
   function renderProfile() {
     const p = state.profile;
@@ -996,8 +1017,11 @@
     dom.profileHeight.value = p.height ?? "";
     dom.profileWeight.value = p.weight ?? "";
     dom.profileAvatar.textContent = (p.name || "G").trim().charAt(0).toUpperCase() || "G";
-    dom.profileSub.textContent = [p.age ? p.age + " лет" : "", p.height ? p.height + " см" : "", p.weight ? p.weight + " кг" : ""]
-      .filter(Boolean).join(" · ") || "Данные хранятся только на устройстве";
+    dom.profileSub.textContent = [
+      p.sex === "f" ? "жен." : "муж.",
+      p.age ? p.age + " лет" : "", p.height ? p.height + " см" : "", p.weight ? p.weight + " кг" : "",
+    ].filter(Boolean).join(" · ") || "Данные хранятся только на устройстве";
+    $$("[data-sex]").forEach((b) => b.classList.toggle("on", b.dataset.sex === (p.sex || "m")));
     updateBmi();
     syncSettingsUI();
   }
@@ -1017,6 +1041,11 @@
 
   function bindProfile() {
     const save = () => { writeProfile(); renderProfile(); };
+    $$("[data-sex]").forEach((b) => b.addEventListener("click", () => {
+      state.profile.sex = b.dataset.sex === "f" ? "f" : "m";
+      writeProfile();
+      renderProfile();
+    }));
     dom.profileName.addEventListener("input", () => {
       state.profile.name = dom.profileName.value.slice(0, 24);
       dom.profileAvatar.textContent = (state.profile.name || "G").trim().charAt(0).toUpperCase() || "G";
@@ -1191,7 +1220,9 @@
     const b = state.build;
     if (!b) return;
     dom.buildDayTabs.innerHTML = (b.days || []).map((d, i) =>
-      `<button data-bd="${i}" class="${i === state.buildDay ? "on" : ""}">${i + 1}</button>`).join("");
+      `<button data-bd="${i}" class="${i === state.buildDay ? "on" : ""}">
+        <b>${i + 1}</b><span>${esc(d.title || "День " + (i + 1))}</span>
+      </button>`).join("");
     dom.buildDayTabs.querySelectorAll("[data-bd]").forEach((btn) =>
       btn.addEventListener("click", () => { state.buildDay = Number(btn.dataset.bd); renderBuilder(); }));
     renderBuildDay();
@@ -1201,6 +1232,17 @@
     const b = state.build;
     const day = (b.days || [])[state.buildDay];
     if (!day) { dom.buildScroll.innerHTML = ""; return; }
+
+    // Сводка по программе
+    const days = b.days || [];
+    const totalEx = days.reduce((a, d) => a + (d.items || []).length, 0);
+    const totalSets = days.reduce((a, d) => a + (d.items || []).reduce((s2, it) => s2 + (it.sets || 0), 0), 0);
+    const summary = `<div class="build-summary">
+      <span class="tag">${svg("i-calendar")}${days.length} ${dayWord(days.length)}</span>
+      <span class="tag">${svg("i-dumbbell")}${totalEx} ${exWord(totalEx)}</span>
+      <span class="tag">${svg("i-check")}${totalSets} ${setWord(totalSets)} / нед</span>
+    </div>`;
+
     const items = (day.items || []).map((it, i) => {
       const color = MUSCLE_COLOR[it.muscle] || "#64748B";
       return `<div class="build-row rise" style="--i:${i}" data-bi="${i}">
@@ -1234,6 +1276,7 @@
     }).join("");
 
     dom.buildScroll.innerHTML = `
+      ${summary}
       <input class="day-title-inp" id="inp-day-title" maxlength="60" placeholder="Название дня (например: Грудь и трицепс)" value="${esc(day.title || "")}">
       <h3 class="section-label" style="margin:4px 2px 9px">День ${state.buildDay + 1} · ${(day.items || []).length} ${exWord((day.items || []).length)}</h3>
       <div class="build-list">${items || `<div class="card empty" style="padding:30px 14px"><p style="margin:0">Нажми «Добавить упражнение»</p></div>`}</div>`;
@@ -1800,10 +1843,17 @@
   function openTargetsSheet() {
     const t = effectiveTargets();
     const manual = state.nutrition.targets || {};
+    const sex = state.profile.sex === "f" ? "f" : "m";
+    ntargetBody._sex = sex;
     ntargetBody.innerHTML = `
       <div class="step-anim">
         <h3 class="sheet-title">Нормы КБЖУ</h3>
-        <p class="catalog-lead" style="margin:0 0 12px">Формула Миффлина — Сан Жеора. Пол, возраст, рост и вес берутся из профиля.</p>
+        <p class="catalog-lead" style="margin:0 0 12px">Формула Миффлина — Сан Жеора с поправкой на активность. Возраст, рост и вес берутся из профиля.</p>
+        <div class="field-label">Пол</div>
+        <div class="segmented static" id="nt-sex">
+          <button data-ns="m" class="${sex === "m" ? "on" : ""}">Мужской</button>
+          <button data-ns="f" class="${sex === "f" ? "on" : ""}">Женский</button>
+        </div>
         <div class="field-label">Цель</div>
         <div class="segmented static" id="nt-goal">
           <button data-ng="cut" class="${(manual.goal || "maintain") === "cut" ? "on" : ""}">Сушка</button>
@@ -1827,14 +1877,28 @@
     const preview = () => {
       const goal = ntargetBody.querySelector("#nt-goal .on")?.dataset.ng || "maintain";
       const act = Number(ntargetBody.querySelector("#nt-act .on")?.dataset.na || 2);
-      const calc = GymNutrition.calcTargets(state.profile, act, goal) || t;
+      const calc = GymNutrition.calcTargets(
+        Object.assign({}, state.profile, { sex: ntargetBody._sex }), act, goal) || t;
+      const pctP = Math.round(calc.protein * 4 / Math.max(1, calc.kcal) * 100);
+      const pctF = Math.round(calc.fat * 9 / Math.max(1, calc.kcal) * 100);
+      const pctC = Math.round(calc.carbs * 4 / Math.max(1, calc.kcal) * 100);
       ntargetBody.querySelector("#nt-preview").innerHTML = `
-        <div class="row">${svg("i-flame")}<span class="k">Калории</span><span class="v"><b>${calc.kcal}</b> ккал</span></div>
+        <div class="row">${svg("i-scale")}<span class="k">Базовый обмен</span><span class="v">${calc.bmr || "—"} ккал</span></div>
+        <div class="row">${svg("i-zap")}<span class="k">С активностью</span><span class="v">${calc.tdee || "—"} ккал</span></div>
+        <div class="row">${svg("i-flame")}<span class="k">Цель по калориям</span><span class="v"><b>${calc.kcal}</b> ккал</span></div>
         <div class="row">${svg("i-bowl")}<span class="k">Б / Ж / У</span><span class="v">${calc.protein} / ${calc.fat} / ${calc.carbs} г</span></div>
-        <div class="row">${svg("i-info")}<span class="k" style="font-size:13px;color:var(--text2)">${(GymNutrition.ACTIVITY[act] || {}).desc || ""}</span></div>`;
+        <div class="row">${svg("i-info")}<span class="k" style="font-size:13px;color:var(--text2)">
+          ${pctP}% белки · ${pctF}% жиры · ${pctC}% углеводы</span></div>`;
       ntargetBody._calc = calc;
     };
     preview();
+    ntargetBody.querySelectorAll("#nt-sex [data-ns]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ntargetBody.querySelectorAll("#nt-sex button").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on");
+        ntargetBody._sex = b.dataset.ns;
+        preview();
+      }));
     ntargetBody.querySelectorAll("#nt-goal [data-ng]").forEach((b) =>
       b.addEventListener("click", () => {
         ntargetBody.querySelectorAll("#nt-goal button").forEach((x) => x.classList.remove("on"));
@@ -1852,6 +1916,8 @@
     });
     ntargetBody._applyManual = () => {
       const calc = ntargetBody._calc;
+      state.profile.sex = ntargetBody._sex === "f" ? "f" : "m";
+      writeProfile();
       state.nutrition.targets = {
         kcal: num($("#nt-kcal").value) || calc.kcal,
         protein: num($("#nt-p").value) || calc.protein,
@@ -1927,10 +1993,6 @@
   /* ================= ОБРАБОТЧИКИ ================= */
   $("#btn-new-plan").addEventListener("click", openWizard);
   $("#btn-empty-new").addEventListener("click", openWizard);
-  $("#btn-catalog-home").addEventListener("click", openCatalog);
-  $("#btn-install-home").addEventListener("click", () => openGuide(
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios" :
-    /Android/.test(navigator.userAgent) ? "android" : "desktop"));
 
   $("#btn-catalog-back").addEventListener("click", () => {
     if (state.catalogSel) { state.catalogSel = null; renderCatalog(); navigate("catalog"); }
