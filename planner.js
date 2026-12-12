@@ -84,8 +84,16 @@
   var SMALL_MUSCLES = new Set(["Пресс", "Икры", "Бицепс", "Трицепс"]);
   var SMALL_REST_FACTOR = 0.5;
 
-  /* Схема для одного упражнения в конкретной волне */
-  function scheme(goal, wave, compound, muscle) {
+  /* Схема для одного упражнения в конкретной волне.
+     waves — необязательная карта эталона: { medium:{compound,iso}, heavy:…, deload:… } */
+  function scheme(goal, wave, compound, muscle, waves) {
+    var t = waves && wave ? waves[wave.key] : null;
+    if (t) {
+      var ts = compound ? t.compound : t.iso;
+      var tr = ts.rest;
+      if (SMALL_MUSCLES.has(muscle)) tr = Math.round(tr * SMALL_REST_FACTOR);
+      return { sets: ts.sets, reps: ts.reps, rest_sec: tr };
+    }
     var s;
     if (goal !== "power") {
       s = compound ? FITNESS.base : FITNESS.iso;
@@ -210,7 +218,7 @@
     var seed = (opts.seed === undefined || opts.seed === null) ? Date.now() % 1e9 : opts.seed;
 
     var rand = makeRng(seed);
-    var split = SPLITS[daysPerWeek] || SPLITS[3];
+    var split = opts.splits || SPLITS[daysPerWeek] || SPLITS[3];
     var allowed = allowedEquipment(equipment);
     var lim = LEVEL_LIMITS[level] || LEVEL_LIMITS.beginner;
     var used = new Set();
@@ -224,7 +232,7 @@
       });
       var items = picked.map(function (ex) {
         used.add(ex.id);
-        var sc = scheme(goal, wave, ex.compound, ex.muscle);
+        var sc = scheme(goal, wave, ex.compound, ex.muscle, opts.waves);
         return {
           exercise_id: ex.id, name: ex.name, muscle: ex.muscle,
           compound: !!ex.compound,
@@ -238,6 +246,7 @@
       kind: "generated",
       seed: seed, goal: goal, level: level,
       days_per_week: daysPerWeek, equipment: equipment,
+      waves: opts.waves || null,
       days: days,
     };
   }
@@ -275,7 +284,7 @@
               sets: it.sets, reps: it.reps, rest_sec: it.rest_sec,
             };
           }
-          var sc = scheme(plan.goal, wave, it.compound, it.muscle);
+          var sc = scheme(plan.goal, wave, it.compound, it.muscle, plan.waves);
           return {
             exercise_id: it.exercise_id, name: it.name, muscle: it.muscle,
             sets: sc.sets, reps: sc.reps, rest_sec: sc.rest_sec,
