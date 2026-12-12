@@ -32,11 +32,14 @@
     settings: "gymbro.settings",
     profile: "gymbro.profile",
     history: "gymbro.history",
+    customEx: "gymbro.customEx",
+    nutrition: "gymbro.nutrition",
   };
 
   /* ================= Состояние ================= */
   const state = {
     exercises: [], exMap: new Map(),
+    customEx: [],
     programs: [],
     plans: [],
     history: [],
@@ -52,6 +55,8 @@
     build: null,
     buildDay: 0,
     pick: { q: "", muscle: "all" },
+    exedit: null,
+    nutrition: { log: [], targets: null, meal: "Завтрак", q: "", tab: "search" },
     guideTab: "ios",
     workout: null,
     screen: "home",
@@ -1293,7 +1298,7 @@
       const added = used.has(ex.id);
       return `<div class="pick-row rise" style="--i:${i};opacity:${added ? .45 : 1}" data-pe="${esc(ex.id)}">
         ${tile("i-dumbbell", color, true)}
-        <div class="pick-info"><div class="ex-name">${esc(ex.name)}</div><div class="ex-muscle">${esc(ex.muscle)}</div></div>
+        <div class="pick-info"><div class="ex-name">${esc(ex.name)}${ex.custom ? `<span class="custom-badge">моё</span>` : ""}</div><div class="ex-muscle">${esc(ex.muscle)}</div></div>
         <button class="pick-add">${svg(added ? "i-check" : "i-plus")}</button>
       </div>`;
     }).join("");
@@ -1309,6 +1314,100 @@
         renderBuildDay();
         renderPicker();
       }));
+  }
+
+  /* ================= Свои упражнения ================= */
+  const readCustomEx = () => {
+    const a = readJSON(KEYS.customEx, []);
+    return Array.isArray(a) ? a : [];
+  };
+  const writeCustomEx = () => writeJSON(KEYS.customEx, state.customEx.slice(0, 200));
+
+  function rebuildCatalog() {
+    state.exercises = state.customEx.concat(state.baseExercises || []);
+    state.exMap = new Map(state.exercises.map((e) => [String(e.id), e]));
+  }
+
+  const EXEDIT_OVERLAY = $("#exedit-overlay"), EXEDIT_SHEET = $("#sheet-exedit"), exeditBody = $("#exedit-body");
+  const MYEX_OVERLAY = $("#myex-overlay"), MYEX_SHEET = $("#sheet-myex"), myexBody = $("#myex-body");
+
+  function openExEditor(id) {
+    const ex = id ? state.exMap.get(id) : null;
+    state.exedit = {
+      id: ex ? ex.id : null,
+      name: ex ? ex.name : "",
+      muscle: ex ? ex.muscle : "Грудь",
+      movement: ex ? (ex.movement || "") : "",
+      equipment: ex ? ex.equipment : "full_gym",
+      compound: ex ? !!ex.compound : true,
+      tips: ex ? (ex.tips || "") : "",
+    };
+    renderExEditor();
+    openSheet(EXEDIT_OVERLAY, EXEDIT_SHEET);
+  }
+
+  function renderExEditor() {
+    const f = state.exedit;
+    const isCustom = !!state.customEx.find((e) => e.id === f.id);
+    exeditBody.innerHTML = `
+      <div class="step-anim">
+        <h3 class="sheet-title">${isCustom ? "Изменить упражнение" : "Своё упражнение"}</h3>
+        <div class="exedit-grid">
+          <label class="exedit-field full"><span>Название</span>
+            <input id="ee-name" maxlength="60" placeholder="Например: Жим гантелей под углом" value="${esc(f.name)}"></label>
+          <label class="exedit-field"><span>Группа мышц</span>
+            <select id="ee-muscle">
+              ${Object.keys(MUSCLE_COLOR).map((m) => `<option ${f.muscle === m ? "selected" : ""}>${m}</option>`).join("")}
+            </select></label>
+          <label class="exedit-field"><span>Паттерн движения</span>
+            <input id="ee-movement" maxlength="30" placeholder="Жим / Тяга / Присед…" value="${esc(f.movement)}"></label>
+          <label class="exedit-field"><span>Инвентарь</span>
+            <select id="ee-equipment">
+              ${Object.keys(EX_EQUIP_LABEL).map((k) => `<option value="${k}" ${f.equipment === k ? "selected" : ""}>${EX_EQUIP_LABEL[k]}</option>`).join("")}
+            </select></label>
+          <label class="exedit-field"><span>Тип</span>
+            <select id="ee-compound">
+              <option value="1" ${f.compound ? "selected" : ""}>Базовое (многосуставное)</option>
+              <option value="0" ${!f.compound ? "selected" : ""}>Изолирующее</option>
+            </select></label>
+          <label class="exedit-field full"><span>Подсказка по технике (необязательно)</span>
+            <input id="ee-tips" maxlength="140" placeholder="Короткая подсказка, которая появится в карточке" value="${esc(f.tips)}"></label>
+        </div>
+        ${isCustom ? "" : `<div class="guide-note">${svg("i-info")}<span>Каталожное упражнение — при сохранении будет создан твой вариант с этим названием. Оригинал не изменится.</span></div>`}
+      </div>`;
+    $("#ee-name").focus({ preventScroll: true });
+  }
+
+  function saveExEditor() {
+    const f = state.exedit;
+    const name = ($("#ee-name").value || "").trim();
+    if (!name) { hud("Введи название упражнения"); return; }
+    const ex = {
+      id: f.id && state.exMap.get(f.id) && String(f.id).indexOf("custom_") !== 0 && !state.customEx.find((e) => e.id === f.id)
+        ? "custom_" + newId()
+        : (f.id && String(f.id).indexOf("custom_") === 0 ? f.id : "custom_" + newId()),
+      name: name.slice(0, 60),
+      muscle: $("#ee-muscle").value,
+      movement: ($("#ee-movement").value || "").trim() || $("#ee-muscle").value,
+      equipment: $("#ee-equipment").value,
+      compound: $("#ee-compound").value === "1",
+      tips: ($("#ee-tips").value || "").trim().slice(0, 140),
+      custom: true,
+    };
+    const idx = state.customEx.findIndex((e) => e.id === ex.id);
+    if (idx >= 0) state.customEx[idx] = ex; else state.customEx.push(ex);
+    writeCustomEx();
+    rebuildCatalog();
+    closeSheet(EXEDIT_OVERLAY, EXEDIT_SHEET);
+    hud(idx >= 0 ? "Упражнение обновлено" : "Упражнение добавлено");
+    renderMyEx();
+    if (state.build) { renderBuildDay(); renderPicker(); }
+    syncMyExCount();
+  }
+
+  function syncMyExCount() {
+    const el = $("#myex-count");
+    if (el) el.textContent = state.customEx.length ? String(state.customEx.length) : "";
   }
 
   /* ================= ГАЙД ================= */
@@ -1594,7 +1693,7 @@
       actions: [{ label: "Отмена", value: false }, { label: "Удалить всё", value: true, danger: true }],
     });
     if (!ok) return;
-    [KEYS.plans, KEYS.history, KEYS.profile].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+    [KEYS.plans, KEYS.history, KEYS.profile, KEYS.customEx, KEYS.nutrition].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
     location.reload();
   });
 
@@ -1604,9 +1703,10 @@
       const res = await fetch("./data/exercises.json");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
-      state.exercises = data.exercises || [];
-      state.exMap = new Map(state.exercises.map((e) => [String(e.id), e]));
+      state.baseExercises = data.exercises || [];
     } catch (e) { hud("Не удалось загрузить каталог упражнений"); }
+    state.customEx = readCustomEx();
+    rebuildCatalog();
   }
   async function loadPrograms() {
     try {
@@ -1622,7 +1722,10 @@
     bindProfile();
     state.plans = readPlans().map(migratePlan);
     state.history = readHistory();
+    state.customEx = readCustomEx();
+    rebuildCatalog();
     renderHome();
+    syncMyExCount();
     navigate("home");
     await Promise.all([loadExercises(), loadPrograms()]);
     renderHome();
