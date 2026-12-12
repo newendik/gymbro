@@ -547,6 +547,7 @@
     dom.planAbTitle.textContent = p.title;
     renderPlan();
     navigate("plan");
+    if (p.review) showReport(p.review);
   }
 
   function renderPlan() {
@@ -1141,17 +1142,20 @@
 
     setTimeout(() => {
       try {
-        const built = GymPlanner.build(state.exercises, {
+        const gen = GymCoach.generate(state.exercises, {
           goal: d.goal, level: "intermediate", days_per_week: d.days_per_week,
           equipment: d.equipment, seed: Math.floor(Math.random() * 1e9),
         });
+        const built = gen.plan;
         if (!built.days.some((x) => x.items.length)) { hud("Под этот инвентарь упражнений не нашлось"); return; }
         const plan = Object.assign(
           { id: newId(), title: (d.title || "").trim() || suggestTitle(), created_at: new Date().toISOString() },
           built);
+        plan.review = gen.report;
         state.plans = [plan, ...state.plans];
         writePlans(); renderHome(); closeWizard(); openPlan(plan.id);
-        hud("Программа готова");
+        hud(gen.template ? `Собрано по эталону «${gen.template.name}»` : "Программа готова");
+        if (gen.report) showReport(gen.report);
       } catch (e) {
         showAlert({ title: "Ошибка", message: String((e && e.message) || e), actions: [{ label: "Закрыть" }] });
       } finally {
@@ -1404,6 +1408,56 @@
     writePlans(); state.plan = null;
     renderHome(); navigate("home"); hud("Удалено");
   }
+
+  /* ================= ОТЧЁТ АГЕНТА-ЭКСПЕРТА ================= */
+  const reportOverlay = $("#report-overlay"), reportSheet = $("#sheet-report"), reportBody = $("#report-body");
+  const STATUS_META = {
+    ok:   { icon: "i-check",  color: "var(--ok)",     label: "Норма" },
+    warn: { icon: "i-info",   color: "#F59E0B",       label: "Внимание" },
+    fail: { icon: "i-x",      color: "var(--danger)", label: "Проблема" },
+  };
+
+  function showReport(rep) {
+    if (!rep || !rep.checks) return;
+    const gradeColor = rep.score >= 80 ? "var(--ok)" : rep.score >= 65 ? "#F59E0B" : "var(--danger)";
+    reportBody.innerHTML = `
+      <div class="step-anim">
+        <div class="title-row">${svg("i-cpu")}<h3 class="sheet-title" style="margin:0">Проверка программы</h3></div>
+        <p class="catalog-lead" style="margin:2px 0 12px">
+          Агент-эксперт сверил план с опубликованными протоколами тренировок и нормами тренировочного объёма.
+          ${rep.template ? `Эталон: <b>${esc(rep.template.name)}</b> (${esc(rep.template.source)}).` : ""}
+        </p>
+        <div class="report-score">
+          <div class="report-score-num" style="color:${gradeColor}">${rep.score}</div>
+          <div>
+            <b>${esc(rep.grade)}</b>
+            <span>${rep.checks.filter((c) => c.status === "ok").length} из ${rep.checks.length} критериев пройдено</span>
+          </div>
+        </div>
+        ${rep.fixed && rep.fixed.length ? `
+          <div class="card" style="margin:12px 0">
+            <div class="row"><span style="color:var(--accent)">${svg("i-wand")}</span>
+              <span class="k" style="font-weight:600">Авто-исправления</span></div>
+            ${rep.fixed.map((f) => `<div class="report-fixed">${svg("i-check")}<span>${esc(f)}</span></div>`).join("")}
+          </div>` : ""}
+        <div class="card report-checks">
+          ${rep.checks.map((c) => {
+            const m = STATUS_META[c.status] || STATUS_META.warn;
+            return `<div class="report-check">
+              <span class="report-check-ic" style="color:${m.color}">${svg(m.icon)}</span>
+              <div class="report-check-text">
+                <b>${esc(c.title)}</b>
+                <span>${esc(c.detail)}</span>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="guide-note">${svg("i-info")}<span>Проверка носит образовательный характер и не заменяет консультацию тренера или врача.</span></div>
+      </div>`;
+    openSheet(reportOverlay, reportSheet);
+  }
+  $("#btn-report-close").addEventListener("click", () => closeSheet(reportOverlay, reportSheet));
+  reportOverlay.addEventListener("click", () => closeSheet(reportOverlay, reportSheet));
 
   /* ================= ОБРАБОТЧИКИ ================= */
   $("#btn-new-plan").addEventListener("click", openWizard);

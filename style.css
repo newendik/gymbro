@@ -869,6 +869,142 @@ b, strong { font-weight: 650; }
 }
 .guide-note .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 
+/* ---------- Отчёт агента ---------- */
+.report-score {
+  display: flex; align-items: center; gap: 14px;
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--surface); padding: 14px 16px;
+}
+.report-score-num {
+  width: 58px; height: 58px; border-radius: 16px; flex: none;
+  display: grid; place-items: center;
+  background: var(--accent-soft);
+  font-size: 24px; font-weight: 750; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.report-score b { display: block; font-size: 16px; font-weight: 680; }
+.report-score span { font-size: 12.5px; color: var(--text2); }
+.report-checks { padding: 2px 0; }
+.report-check { display: flex; gap: 11px; padding: 11px 14px; }
+.report-check + .report-check { border-top: 1px solid var(--line); }
+.report-check-ic { flex: none; margin-top: 1px; }
+.report-check-ic .ic { width: 19px; height: 19px; }
+.report-check-text b { display: block; font-size: 14px; font-weight: 640; }
+.report-check-text span { display: block; font-size: 12.5px; color: var(--text2); line-height: 1.45; margin-top: 1px; }
+.report-fixed {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 14px; font-size: 13px; color: var(--text2);
+  border-top: 1px solid var(--line);
+}
+.report-fixed .ic { width: 15px; height: 15px; color: var(--ok); flex: none; }
+
+/* ---------- Питание ---------- */
+.kcal-hero {
+  border-radius: var(--r-xl); padding: 18px; color: #fff;
+  background: linear-gradient(135deg, #16A34A, #0D9488);
+  position: relative; overflow: hidden; margin-bottom: 12px;
+}
+.kcal-hero::after {
+  content: ""; position: absolute; right: -50px; top: -70px;
+  width: 200px; height: 200px; border-radius: 50%;
+  background: rgba(255, 255, 255, .10);
+}
+.kcal-hero h2 { margin: 0 0 2px; font-size: 26px; font-weight: 730; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.kcal-hero .kcal-sub { margin: 0; font-size: 13px; opacity: .85; }
+.kcal-ring { display: flex; align-items: center; gap: 16px; position: relative; }
+.kcal-ring svg { transform: rotate(-90deg); flex: none; }
+.kcal-macro-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.macro-card {
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--surface); padding: 12px;
+}
+.macro-card b { display: block; font-size: 17px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.macro-card span { font-size: 11px; color: var(--text2); font-weight: 550; }
+.macro-track { height: 5px; border-radius: 99px; background: var(--surface-3); margin-top: 8px; overflow: hidden; }
+.macro-track i { display: block; height: 100%; border-radius: 99px; transition: width .6s var(--ease); }
+.meal-block { margin-bottom: 12px; }
+.meal-head {
+  display: flex; align-items: center; gap: 8px;
+  margin: 14px 2px 8px;
+}
+.meal-head b { font-size: 14px; font-weight: 660; }
+.meal-head span { font-size: 12px; color: var(--text2); margin-left: auto; font-variant-numeric: tabular-nums; }
+.food-item {
+  display: flex; align-items: center; gap: 11px;
+  padding: 10px 14px; background: var(--surface);
+}
+.food-item + .food-item { border-top: 1px solid var(--line); }
+.food-item .fi-main { flex: 1; min-width: 0; }
+.food-item .fi-main b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.food-item .fi-main span { font-size: 11.5px; color: var(--text2); }
+.food-item .fi-kcal { font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.food-del {
+  width: 30px; height: 30px; border-radius: 9px; flex: none;
+  display: grid; place-items: center;
+  background: var(--danger-soft); color: var(--danger);
+}
+.food-del .ic { width: 14px; height: 14px; }
+.food-row {
+  display: flex; align-items: center; gap: 11px;
+  padding: 9px 0; cursor: pointer;
+}
+.food-row + .food-row { border-top: 1px solid var(--line); }
+.food-row .fr-info { flex: 1; min-width: 0; }
+.food-row .fr-info b { display: block; font-size: 14px; font-weight: 600; }
+.food-row .fr-info span { font-size: 11.5px; color: var(--text2); }
+.food-row .fr-kcal { font-size: 12.5px; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.food-grams {
+  width: 74px; height: 36px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-2); text-align: center; outline: none;
+  font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; flex: none;
+}
+.food-grams:focus { border-color: var(--accent); background: var(--surface); }
+.nutr-empty-day { text-align: center; padding: 26px 10px 8px; color: var(--text2); font-size: 14px; }
+
+/* ---------- Свои упражнения ---------- */
+.pick-new-ex { border-top: 1px solid var(--line); padding: 12px 18px; }
+.pick-new-ex .k { font-weight: 600; color: var(--accent); }
+.exedit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.exedit-field { display: flex; flex-direction: column; gap: 6px; }
+.exedit-field.full { grid-column: 1 / -1; }
+.exedit-field > span {
+  font-size: 11.5px; font-weight: 680; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--text3);
+}
+.exedit-field input, .exedit-field select {
+  height: 44px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-2); padding: 0 12px; outline: none; font-size: 15px; width: 100%;
+}
+.exedit-field input:focus, .exedit-field select:focus { border-color: var(--accent); background: var(--surface); }
+.myex-row {
+  display: flex; align-items: center; gap: 11px;
+  padding: 11px 0;
+}
+.myex-row + .myex-row { border-top: 1px solid var(--line); }
+.myex-row .mx-info { flex: 1; min-width: 0; }
+.myex-row .mx-info b { display: block; font-size: 14.5px; font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.myex-row .mx-info span { font-size: 12px; color: var(--text2); }
+.myex-edit, .myex-del {
+  width: 32px; height: 32px; border-radius: 10px; flex: none;
+  display: grid; place-items: center;
+  background: var(--surface-2); color: var(--text2);
+}
+.myex-del { background: var(--danger-soft); color: var(--danger); }
+.myex-edit .ic, .myex-del .ic { width: 15px; height: 15px; }
+.custom-badge {
+  font-size: 10.5px; font-weight: 650; color: #fff;
+  background: var(--accent); padding: 2px 7px; border-radius: 999px; margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* ---------- Конструктор: заголовок дня ---------- */
+.day-title-inp {
+  width: 100%; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-2); padding: 9px 12px; outline: none;
+  font-size: 14.5px; font-weight: 620; margin-bottom: 10px;
+}
+.day-title-inp:focus { border-color: var(--accent); background: var(--surface); }
+
 /* ---------- Alert ---------- */
 .alert-wrap {
   position: fixed; inset: 0; z-index: 90;
